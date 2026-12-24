@@ -1,8 +1,18 @@
-# Pin MediaPipe deliberately: 1.5.0 ships an arm64 macOS wheel but is still
-# classified alpha, and at least one project reported 1.0.1's Tasks graph
-# aborting during initialization on Apple Silicon. Stage 0 settles which
-# version works on this machine; record the outcome in docs/adr/.
+# Install with --only-binary=:all: so pip fails loudly instead of silently
+# compiling OpenCV from source, which takes the better part of an hour and
+# usually fails at the end anyway:
+#
+#   pip install --only-binary=:all: -r requirements.txt
+#
+# Do NOT add opencv-python. MediaPipe depends on opencv-contrib-python, and
+# both packages install a module named cv2 and overwrite each other. contrib
+# is a superset, so it covers everything opencv-python provides.
+#
+# MediaPipe version is pinned deliberately: 1.5.0 ships an arm64 macOS wheel
+# but is classified alpha, and at least one project reported 1.0.1's Tasks
+# graph aborting during initialization on Apple Silicon. Stage 0 settles which
+# version works here; record the outcome in docs/adr/0002.
 mediapipe==1.5.0
+opencv-contrib-python>=5.1
 numpy>=1.26
-opencv-python>=4.10   # preview window and drawing
 pytest>=8.0
