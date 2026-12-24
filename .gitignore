@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+
+# Stage 0 is a spike. It answers four questions and is then deleted; keeping
+# it out of history stops it quietly becoming load-bearing.
+spike_stage0.py
+
+# Downloaded model assets
+*.task
+models/
