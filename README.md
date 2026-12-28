@@ -14,9 +14,9 @@ Honest accounting of what runs today.
 
 | Stage | State |
 | --- | --- |
-| 0 — Spike | Written, **not yet run**. Settles MediaPipe version, camera permissions, mirror convention, real latency. |
+| 0 — Spike | **Done.** Settled by the stage 2 webcam run; see ADRs 0002 and 0003. |
 | 1 — Contract | **Done.** `LandmarkFrame`, `HandObservation`, coordinate transforms. 27 tests passing. |
-| 2 — Producer | Not started. |
+| 2 — Producer | **Done.** Webcam to `LandmarkFrame`; 200-frame check passes with zero, one and two hands. |
 | 3 — Consumer bus | Not started. |
 | 4 — Renderer | Not started. |
 | 5 — Harden | Not started. |
@@ -27,10 +27,10 @@ See [docs/plan.md](docs/plan.md) for each stage's goal and acceptance check.
 
 ```bash
 pip install -r requirements.txt
-PYTHONPATH=. pytest tests/ -q     # 27 passed
+PYTHONPATH=. pytest tests/ -q     # 39 passed
 ```
 
-The contract tests need no camera and no MediaPipe. That is deliberate — they
+The tests need no camera; the producer tests use a fake one. That is deliberate — they
 run in about a second and catch every coordinate bug the project will have.
 
 ## Design
@@ -87,7 +87,9 @@ consumer-side work rather than a contract change.
 ```
 articulate/frame.py       LandmarkFrame, HandObservation — the contract
 articulate/transform.py   Coordinate conversion, mirror reconciliation
+articulate/producer.py    Webcam and MediaPipe to LandmarkFrame
 tests/test_frame.py       Contract tests; no hardware required
+tests/test_producer.py    Producer tests with a fake camera and landmarker
 docs/plan.md              Six stages with acceptance checks
 docs/adr/                 Architecture decision records
 ```

@@ -1,0 +1,154 @@
+"""Producer tests with a fake camera and landmarker; no hardware or model."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from articulate.frame import LANDMARK_COUNT, LandmarkFrame
+from articulate.producer import (
+    MAX_CONSECUTIVE_READ_FAILURES,
+    CameraError,
+    Producer,
+    camera_index,
+    open_camera,
+)
+
+WIDTH, HEIGHT = 64, 48
+MAC = {"_name": "FaceTime HD Camera", "spcamera_unique-id": "EAB7"}
+PHONE = {"_name": "Phone Camera", "spcamera_unique-id": "02E5"}
+
+
+class FakeCamera:
+    """Fails the first `failures` grabs, then always succeeds."""
+
+    def __init__(self, failures: int = 0) -> None:
+        self.failures = failures
+
+    def grab(self) -> bool:
+        self.failures -= 1
+        return self.failures < 0
+
+    def retrieve(self) -> tuple[bool, np.ndarray]:
+        blue = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+        blue[..., 0] = 255
+        return True, blue
+
+
+class FakeLandmarker:
+    """Returns the scripted hand counts in order."""
+
+    def __init__(self, hand_counts: list[int]) -> None:
+        self.hand_counts = iter(hand_counts)
+        self.timestamps: list[int] = []
+        self.pixels: list[list[int]] = []
+
+    def detect_for_video(self, image, timestamp_ms: int) -> SimpleNamespace:
+        self.timestamps.append(timestamp_ms)
+        self.pixels.append(image.numpy_view()[0, 0].tolist())
+        n = next(self.hand_counts)
+        points = [SimpleNamespace(x=0.1, y=0.2, z=0.3)] * LANDMARK_COUNT
+        return SimpleNamespace(
+            handedness=[[SimpleNamespace(category_name="Left", score=0.2)]] * n,
+            hand_landmarks=[points] * n,
+            hand_world_landmarks=[points] * n,
+        )
+
+
+def produce(
+    hand_counts: list[int], failures: int = 0
+) -> tuple[list[LandmarkFrame], FakeLandmarker]:
+    frames: list[LandmarkFrame] = []
+    landmarker = FakeLandmarker(hand_counts)
+    Producer(FakeCamera(failures), landmarker, frames.append).run(len(hand_counts))
+    return frames, landmarker
+
+
+def test_empty_frames_are_emitted_and_counted() -> None:
+    frames, _ = produce([1, 0, 0, 2])
+    assert [len(f.hands) for f in frames] == [1, 0, 0, 2]
+    assert [f.seq for f in frames] == [0, 1, 2, 3]
+
+
+def test_seq_continues_across_runs() -> None:
+    frames: list[LandmarkFrame] = []
+    producer = Producer(FakeCamera(), FakeLandmarker([0, 0]), frames.append)
+    producer.run(1)
+    producer.run(1)
+    assert [f.seq for f in frames] == [0, 1]
+
+
+def test_frame_describes_the_image_the_model_saw() -> None:
+    frames, landmarker = produce([1])
+    assert frames[0].source_size == (WIDTH, HEIGHT)
+    assert frames[0].mirrored is False
+    assert landmarker.pixels == [[0, 0, 255]]
+
+
+def test_low_confidence_hand_is_passed_through() -> None:
+    hand = produce([1])[0][0].hands[0]
+    assert (hand.handedness, hand.handedness_score) == ("left", 0.2)
+    assert not hand.image.flags.writeable
+
+
+def test_model_timestamps_increase_when_frames_share_a_millisecond(monkeypatch) -> None:
+    monkeypatch.setattr("articulate.producer.time.monotonic_ns", lambda: 5_000_000)
+    _, landmarker = produce([0, 0, 0])
+    assert landmarker.timestamps == [5, 6, 7]
+
+
+def test_stop_from_the_callback_ends_the_run() -> None:
+    frames: list[LandmarkFrame] = []
+
+    def consume(frame: LandmarkFrame) -> None:
+        frames.append(frame)
+        producer.stop()
+
+    producer = Producer(FakeCamera(), FakeLandmarker([0, 0]), consume)
+    producer.run()
+    assert len(frames) == 1
+
+
+def test_brief_read_failures_do_not_consume_seq() -> None:
+    frames, _ = produce([0, 0], failures=3)
+    assert [f.seq for f in frames] == [0, 1]
+
+
+def test_dead_camera_raises() -> None:
+    with pytest.raises(CameraError, match="no image"):
+        produce([0], failures=MAX_CONSECUTIVE_READ_FAILURES)
+
+
+def test_stop_during_a_camera_stall_returns_without_error() -> None:
+    class StallingCamera(FakeCamera):
+        def grab(self) -> bool:
+            producer.stop()
+            return False
+
+    frames: list[LandmarkFrame] = []
+    producer = Producer(StallingCamera(), FakeLandmarker([0]), frames.append)
+    producer.run()
+    assert frames == []
+
+
+def test_camera_list_changing_during_open_is_an_error(monkeypatch) -> None:
+    capture = SimpleNamespace(isOpened=lambda: True, released=False)
+    capture.release = lambda: setattr(capture, "released", True)
+    listings = iter([[MAC], [MAC, PHONE]])
+    monkeypatch.setattr("articulate.producer._connected_cameras", lambda: next(listings))
+    monkeypatch.setattr("articulate.producer.cv2.VideoCapture", lambda *_: capture)
+    with pytest.raises(CameraError, match="changed"), open_camera():
+        pass
+    assert capture.released
+
+
+def test_camera_index_follows_unique_id_order_not_listing_order() -> None:
+    assert camera_index([MAC, PHONE], MAC["_name"]) == 1
+    assert camera_index([MAC], MAC["_name"]) == 0
+
+
+def test_missing_camera_names_what_was_found() -> None:
+    with pytest.raises(CameraError, match="Phone Camera"):
+        camera_index([PHONE], MAC["_name"])
