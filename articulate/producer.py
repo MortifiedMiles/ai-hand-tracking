@@ -122,17 +122,24 @@ def _observations(result: Any) -> tuple[HandObservation, ...]:
 
 
 class Producer:
-    """Emits one LandmarkFrame per captured image, hands or no hands."""
+    """Emits one LandmarkFrame per captured image, hands or no hands.
+
+    `on_image`, if given, receives each frame's `seq` and unmirrored BGR image
+    just before `on_frame` receives the frame. Images stay out of the frame
+    itself so that consumers which only need landmarks never carry them.
+    """
 
     def __init__(
         self,
         camera: Camera,
         landmarker: Landmarker,
         on_frame: Callable[[LandmarkFrame], None],
+        on_image: Callable[[int, np.ndarray], None] | None = None,
     ) -> None:
         self._camera = camera
         self._landmarker = landmarker
         self._on_frame = on_frame
+        self._on_image = on_image
         self._stop = threading.Event()
         self._seq = 0
         self._last_model_ts_ms = -1
@@ -151,7 +158,10 @@ class Producer:
             captured = self._capture()
             if captured is None:
                 return
-            self._on_frame(self._detect(*captured))
+            frame = self._detect(*captured)
+            if self._on_image is not None:
+                self._on_image(frame.seq, captured[0])
+            self._on_frame(frame)
             emitted += 1
 
     def _capture(self) -> tuple[np.ndarray, int] | None:

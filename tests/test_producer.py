@@ -152,3 +152,14 @@ def test_camera_index_follows_unique_id_order_not_listing_order() -> None:
 def test_missing_camera_names_what_was_found() -> None:
     with pytest.raises(CameraError, match="Phone Camera"):
         camera_index([PHONE], MAC["_name"])
+
+
+def test_image_is_offered_before_its_frame_with_the_same_seq() -> None:
+    events: list[tuple[str, int]] = []
+    Producer(
+        FakeCamera(),
+        FakeLandmarker([0, 0]),
+        lambda frame: events.append(("frame", frame.seq)),
+        on_image=lambda seq, image: events.append(("image", seq)),
+    ).run(2)
+    assert events == [("image", 0), ("frame", 0), ("image", 1), ("frame", 1)]

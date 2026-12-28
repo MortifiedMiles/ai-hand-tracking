@@ -18,7 +18,7 @@ Honest accounting of what runs today.
 | 1 — Contract | **Done.** `LandmarkFrame`, `HandObservation`, coordinate transforms. 27 tests passing. |
 | 2 — Producer | **Done.** Webcam to `LandmarkFrame`; 200-frame check passes with zero, one and two hands. |
 | 3 — Consumer bus | **Done.** One bounded queue per consumer, each with its own drop policy; see ADR 0004. |
-| 4 — Renderer | Not started. |
+| 4 — Renderer | Headless pixel tests pass. Live window not yet checked with a real hand. |
 | 5 — Harden | Not started. |
 
 See [docs/plan.md](docs/plan.md) for each stage's goal and acceptance check.
@@ -27,7 +27,15 @@ See [docs/plan.md](docs/plan.md) for each stage's goal and acceptance check.
 
 ```bash
 pip install -r requirements.txt
-PYTHONPATH=. pytest tests/ -q     # 51 passed
+PYTHONPATH=. pytest tests/ -q     # 107 passed
+```
+
+For the live preview, download the hand landmarker model once, then run it from an app
+that macOS allows to use the camera, such as Terminal. Press Esc or q to quit.
+
+```bash
+curl -fLO https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+python -m articulate.preview
 ```
 
 The tests need no camera; the producer tests use a fake one. That is deliberate — they
@@ -89,9 +97,13 @@ articulate/frame.py       LandmarkFrame, HandObservation — the contract
 articulate/transform.py   Coordinate conversion, mirror reconciliation
 articulate/producer.py    Webcam and MediaPipe to LandmarkFrame
 articulate/bus.py         Fan-out to consumers, one drop policy each
+articulate/renderer.py    Draws landmarks on the camera image; no window
+articulate/preview.py     Live mirrored window
 tests/test_frame.py       Contract tests; no hardware required
 tests/test_producer.py    Producer tests with a fake camera and landmarker
 tests/test_bus.py         Backpressure and drop-policy tests
+tests/test_renderer.py    Landmarks at known positions, checked pixel by pixel
+tests/test_preview.py     Preview wiring with a fake camera and window
 docs/plan.md              Six stages with acceptance checks
 docs/adr/                 Architecture decision records
 ```
