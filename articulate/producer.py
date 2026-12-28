@@ -25,7 +25,10 @@ import numpy as np
 
 from articulate.frame import HandObservation, LandmarkFrame
 
-BUILT_IN_CAMERA = "FaceTime HD Camera"
+# Apple names the built-in camera differently across Macs.
+BUILT_IN_PREFIXES = ("FaceTime", "MacBook", "iMac")
+# iPhones and iPads appear as cameras through Continuity Camera.
+MOBILE_MODEL_PREFIXES = ("iPhone", "iPad")
 MAX_HANDS = 2
 MAX_CONSECUTIVE_READ_FAILURES = 30
 NS_PER_MS = 1_000_000
@@ -45,6 +48,26 @@ class Camera(Protocol):
 
 class Landmarker(Protocol):
     def detect_for_video(self, image: Any, timestamp_ms: int) -> Any: ...
+
+
+def default_camera(cameras: list[dict[str, str]]) -> str:
+    """The name of the Mac's own camera, or else of one attached to it.
+
+    Never an iPhone or iPad: those come and go, and would take over the preview.
+    """
+    names = [
+        camera["_name"]
+        for camera in cameras
+        if not camera.get("spcamera_model-id", "").startswith(MOBILE_MODEL_PREFIXES)
+    ]
+    if not names:
+        found = [camera["_name"] for camera in cameras]
+        raise CameraError(
+            f"no built-in or attached camera; found {found}. "
+            "Choose one by name to use it anyway"
+        )
+    built_in = [name for name in names if name.startswith(BUILT_IN_PREFIXES)]
+    return (built_in or names)[0]
 
 
 def camera_index(cameras: list[dict[str, str]], name: str) -> int:
@@ -68,12 +91,15 @@ def _connected_cameras() -> list[dict[str, str]]:
         check=True,
         text=True,
     )
-    return json.loads(result.stdout)["SPCameraDataType"]
+    return json.loads(result.stdout).get("SPCameraDataType", [])
 
 
 @contextmanager
-def open_camera(name: str = BUILT_IN_CAMERA) -> Iterator[cv2.VideoCapture]:
-    index = camera_index(_connected_cameras(), name)
+def open_camera(name: str | None = None) -> Iterator[cv2.VideoCapture]:
+    """The camera called `name`, or the Mac's own camera."""
+    cameras = _connected_cameras()
+    name = name or default_camera(cameras)
+    index = camera_index(cameras, name)
     capture = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
     try:
         # A phone connecting or leaving mid-open renumbers the cameras.

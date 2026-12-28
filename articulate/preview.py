@@ -166,6 +166,9 @@ def run(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Live hand landmark preview.")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument(
+        "--camera", metavar="NAME", help="camera to use instead of the Mac's own"
+    )
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s: %(message)s")
     if not args.model.is_file():
@@ -173,7 +176,10 @@ def main() -> None:
             f"no model at {args.model}. Download it with:\n  curl -fLO {MODEL_URL}"
         )
     try:
-        with open_landmarker(args.model) as landmarker, open_camera() as camera:
+        with (
+            open_landmarker(args.model) as landmarker,
+            open_camera(args.camera) as camera,
+        ):
             run(camera, landmarker, PreviewWindow())
     except CameraError as error:
         parser.exit(1, f"Camera problem: {error}\n")

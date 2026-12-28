@@ -14,13 +14,27 @@ from articulate.producer import (
     CameraError,
     Producer,
     camera_index,
+    default_camera,
     open_camera,
     open_landmarker,
 )
 
 WIDTH, HEIGHT = 64, 48
-MAC = {"_name": "FaceTime HD Camera", "spcamera_unique-id": "EAB7"}
-PHONE = {"_name": "Phone Camera", "spcamera_unique-id": "02E5"}
+MAC = {
+    "_name": "FaceTime HD Camera",
+    "spcamera_model-id": "FaceTime HD Camera",
+    "spcamera_unique-id": "EAB7",
+}
+USB = {
+    "_name": "Desk Webcam",
+    "spcamera_model-id": "UVC Camera VendorID_1 ProductID_2",
+    "spcamera_unique-id": "0x1",
+}
+PHONE = {
+    "_name": "Phone Camera",
+    "spcamera_model-id": "iPhone17,3",
+    "spcamera_unique-id": "02E5",
+}
 
 
 class FakeCamera:
@@ -151,6 +165,43 @@ def test_camera_list_changing_during_open_is_an_error(monkeypatch) -> None:
 def test_camera_index_follows_unique_id_order_not_listing_order() -> None:
     assert camera_index([MAC, PHONE], MAC["_name"]) == 1
     assert camera_index([MAC], MAC["_name"]) == 0
+
+
+@pytest.mark.parametrize(
+    "name", ["FaceTime HD Camera", "MacBook Pro Camera", "MacBook Air Camera"]
+)
+def test_built_in_camera_is_preferred_whatever_its_name(name: str) -> None:
+    built_in = MAC | {"_name": name, "spcamera_model-id": name}
+    assert default_camera([PHONE, USB, built_in]) == name
+
+
+def test_attached_camera_is_used_when_there_is_no_built_in_one() -> None:
+    assert default_camera([PHONE, USB]) == USB["_name"]
+
+
+@pytest.mark.parametrize("cameras", [[], [PHONE]])
+def test_a_phone_is_never_chosen_by_default(cameras: list) -> None:
+    with pytest.raises(CameraError, match="no built-in or attached camera"):
+        default_camera(cameras)
+
+
+@pytest.mark.parametrize(("name", "index"), [(None, 2), ("Phone Camera", 0)])
+def test_open_camera_uses_the_default_or_the_requested_one(
+    monkeypatch, name: str | None, index: int
+) -> None:
+    opened: list[int] = []
+
+    def capture(camera: int, _backend: int) -> SimpleNamespace:
+        opened.append(camera)
+        return SimpleNamespace(isOpened=lambda: True, release=lambda: None)
+
+    monkeypatch.setattr(
+        "articulate.producer._connected_cameras", lambda: [MAC, PHONE, USB]
+    )
+    monkeypatch.setattr("articulate.producer.cv2.VideoCapture", capture)
+    with open_camera(name):
+        pass
+    assert opened == [index]
 
 
 def test_missing_camera_names_what_was_found() -> None:
