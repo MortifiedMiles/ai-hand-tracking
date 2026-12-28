@@ -11,8 +11,10 @@ from articulate.renderer import (
     CONNECTIONS,
     FINGER_COLOURS,
     LANDMARK_COLOURS,
+    OUTLINE_COLOUR,
     PALM_COLOUR,
     ImageBuffer,
+    draw_status,
     render,
 )
 
@@ -129,3 +131,48 @@ def test_image_buffer_returns_the_image_for_that_frame() -> None:
     assert images.get(1)[0, 0, 0] == 1
     assert images.get(2)[0, 0, 0] == 2
     assert images.get(0) is None
+
+
+def dot_width(z: float) -> int:
+    """Coloured pixels across the index fingertip, at depth `z`."""
+    points = np.zeros((LANDMARK_COUNT, 3), dtype=np.float32)
+    points[8] = (0.5, 0.5, z)
+    points[7] = (0.5, 0.2, 0.0)  # keeps the bone off the measured row
+    hand = HandObservation("left", 1.0, points, np.zeros_like(points))
+    frame = LandmarkFrame(0, 0, 0, (1280, 720), False, (hand,))
+    row = render(frame, black((1280, 720)), mirror=False)[360]
+    return int((row == LANDMARK_COLOURS[8]).all(axis=1).sum())
+
+
+def test_closer_joints_are_drawn_larger_within_limits() -> None:
+    far, level, near, extreme = (dot_width(z) for z in (0.1, 0.0, -0.1, -9.0))
+    assert far < level < near < extreme < 2 * level
+
+
+def test_dots_have_a_dark_outline() -> None:
+    white = np.full((720, 1280, 3), 255, dtype=np.uint8)
+    points = np.zeros((LANDMARK_COUNT, 3), dtype=np.float32)
+    points[8, :2] = 0.5
+    hand = HandObservation("left", 1.0, points, np.zeros_like(points))
+    frame = LandmarkFrame(0, 0, 0, (1280, 720), False, (hand,))
+    row = render(frame, white, mirror=False)[360, 640:660].tolist()
+    assert list(OUTLINE_COLOUR) in row
+
+
+@pytest.mark.parametrize("mirror", [True, False])
+def test_each_hand_is_labelled_with_its_own_side(monkeypatch, mirror: bool) -> None:
+    labels: list[str] = []
+    monkeypatch.setattr(
+        "articulate.renderer._draw_label",
+        lambda canvas, text, wrist: labels.append(text),
+    )
+    render(grid_frame(), black(), mirror=mirror)
+    assert labels == ["Left"]
+
+
+def test_status_is_drawn_in_the_top_left_corner() -> None:
+    canvas = black((1280, 720))
+    draw_status(canvas, ["30 fps", "keys"])
+    assert canvas[:80, :200].any()
+    canvas[:80, :200] = 0
+    assert not canvas.any()
