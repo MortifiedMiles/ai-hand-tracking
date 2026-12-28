@@ -18,28 +18,39 @@ Honest accounting of what runs today.
 | 1 — Contract | **Done.** `LandmarkFrame`, `HandObservation`, coordinate transforms. 27 tests passing. |
 | 2 — Producer | **Done.** Webcam to `LandmarkFrame`; 200-frame check passes with zero, one and two hands. |
 | 3 — Consumer bus | **Done.** One bounded queue per consumer, each with its own drop policy; see ADR 0004. |
-| 4 — Renderer | Pixel tests pass and the live window tracks real hands. Tuned smoothing not yet checked live. |
-| 5 — Harden | Not started. |
+| 4 — Renderer | **Done.** Live mirrored window with smoothing, checked with real hands. |
+| 5 — Harden | **Done.** GPU detection, clearer visuals, style checks, architecture notes. The GPU and visual changes were checked on drawn hands, not yet on a webcam. |
 
 See [docs/plan.md](docs/plan.md) for each stage's goal and acceptance check.
 
 ## Quickstart
 
 ```bash
-pip install -r requirements.txt
-PYTHONPATH=. pytest tests/ -q     # 116 passed
+python3 -m venv .venv && source .venv/bin/activate
+pip install --only-binary=:all: -r requirements.txt
+pytest -q
 ```
 
-For the live preview, download the hand landmarker model once, then run it from an app
-that macOS allows to use the camera, such as Terminal. Press Esc or q to quit.
+The tests need no camera, model file or window. They run in a few seconds and
+catch coordinate mistakes that are hard to see on screen.
+
+For the live preview, download the hand landmarker model once. Run the preview
+from an app that macOS allows to use the camera, such as Terminal.
 
 ```bash
 curl -fLO https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 python -m articulate.preview
 ```
 
-The tests need no camera; the producer tests use a fake one. That is deliberate — they
-run in about a second and catch every coordinate bug the project will have.
+![The preview tracking two drawn hands](docs/preview.png)
+
+| Key | Action |
+| --- | --- |
+| `i` | Show or hide the status line |
+| `s` | Turn smoothing on or off |
+| `Esc` or `q` | Quit |
+
+Style checks: `ruff check . && ruff format --check .`
 
 ## Design
 
@@ -106,6 +117,7 @@ tests/test_bus.py         Backpressure and drop-policy tests
 tests/test_renderer.py    Landmarks at known positions, checked pixel by pixel
 tests/test_smoothing.py   Jitter, trailing, overlap and hand matching
 tests/test_preview.py     Preview wiring with a fake camera and window
+docs/architecture.md      Diagram, modules, threads, adding a consumer
 docs/plan.md              Six stages with acceptance checks
 docs/adr/                 Architecture decision records
 ```

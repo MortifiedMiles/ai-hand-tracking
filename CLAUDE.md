@@ -5,8 +5,10 @@ a library call; the contract between producer and consumers is the project.
 
 ## Commands
 
-- `PYTHONPATH=. pytest tests/ -q` — contract tests. No camera needed. Must stay green.
-- `python spike_stage0.py` — stage 0 spike. Throwaway; gitignored.
+- `PYTHONPATH=. pytest tests/ -q` — all tests. No camera needed. Must stay green.
+- `python -m articulate.preview` — live preview. Needs camera access, so run it
+  from Terminal.
+- `ruff check . && ruff format --check .` — must stay clean.
 
 Build order and acceptance checks live in `docs/plan.md`. A stage is done when
 its check passes and the output has been seen, not when the code exists.
@@ -53,8 +55,4 @@ Adding any of these couples every consumer to a decision that is not theirs:
 
 ## Open decisions
 
-Recorded in `docs/adr/` as they are settled. Outstanding:
-
-- Which MediaPipe version initializes reliably on this machine (stage 0).
-- Handedness label versus mirrored-preview side (stage 0, determined empirically).
-- Drop policy bounds per consumer (stage 3).
+Recorded in `docs/adr/` as they are settled. None outstanding from stages 0–5.
