@@ -5,6 +5,9 @@ tests in particular catch every transform bug this project will ever have --
 they are the reason the contract is built and tested before anything consumes it.
 """
 
+import pickle
+from dataclasses import FrozenInstanceError
+
 import numpy as np
 import pytest
 
@@ -17,24 +20,24 @@ def points(fill: float = 0.5) -> np.ndarray:
 
 
 def hand(**kwargs) -> HandObservation:
-    defaults = dict(
-        handedness="right",
-        handedness_score=0.99,
-        image=points(0.5),
-        world=points(0.0),
-    )
+    defaults = {
+        "handedness": "right",
+        "handedness_score": 0.99,
+        "image": points(0.5),
+        "world": points(0.0),
+    }
     return HandObservation(**{**defaults, **kwargs})
 
 
 def frame(**kwargs) -> LandmarkFrame:
-    defaults = dict(
-        seq=0,
-        capture_ts_ns=1_000,
-        inference_ts_ns=21_000,
-        source_size=(640, 480),
-        mirrored=True,
-        hands=(hand(),),
-    )
+    defaults = {
+        "seq": 0,
+        "capture_ts_ns": 1_000,
+        "inference_ts_ns": 21_000,
+        "source_size": (640, 480),
+        "mirrored": True,
+        "hands": (hand(),),
+    }
     return LandmarkFrame(**{**defaults, **kwargs})
 
 
@@ -119,7 +122,7 @@ class TestImmutability:
 
     def test_cannot_rebind_fields(self) -> None:
         f = frame()
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             f.seq = 5
 
 
@@ -137,7 +140,7 @@ class TestObservationValidation:
             hand(image=[[0.0, 0.0, 0.0]] * LANDMARK_COUNT)
 
     def test_rejects_unknown_handedness(self) -> None:
-        with pytest.raises(ValueError, match="left.*right"):
+        with pytest.raises(ValueError, match=r"left.*right"):
             hand(handedness="ambidextrous")
 
     def test_rejects_score_out_of_range(self) -> None:
@@ -162,3 +165,18 @@ class TestLatencyAndGaps:
 
     def test_out_of_order_does_not_report_negative(self) -> None:
         assert frame(seq=3).gap_since(frame(seq=9)) == 0
+
+
+class TestSerialization:
+    def test_pickled_frame_keeps_its_values(self) -> None:
+        original = frame(hands=(hand(),))
+        copy = pickle.loads(pickle.dumps(original))
+        assert (copy.seq, copy.source_size) == (original.seq, original.source_size)
+        assert copy.hands[0].handedness == original.hands[0].handedness
+        np.testing.assert_array_equal(copy.hands[0].image, original.hands[0].image)
+
+    def test_pickled_landmarks_stay_read_only(self) -> None:
+        copy = pickle.loads(pickle.dumps(frame(hands=(hand(),))))
+        for points in (copy.hands[0].image, copy.hands[0].world):
+            with pytest.raises(ValueError, match="read-only"):
+                points[0, 0] = 1.0

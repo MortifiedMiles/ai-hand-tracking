@@ -68,6 +68,19 @@ class HandObservation:
         _validate_points(self.image, "image")
         _validate_points(self.world, "world")
 
+    def __reduce__(self) -> tuple:
+        """Rebuild through the constructor when unpickled.
+
+        The default restores fields directly, and numpy does not pickle the
+        read-only flag, so arrays would arrive writeable in another process.
+        """
+        return type(self), (
+            self.handedness,
+            self.handedness_score,
+            self.image,
+            self.world,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class LandmarkFrame:
