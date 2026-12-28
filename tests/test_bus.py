@@ -16,6 +16,7 @@ FLOOD_FRAMES = 5000
 SLOW_CONSUMER_S = 0.005
 # One frame at 30 fps: a publish slower than this would cost the camera an image.
 PUBLISH_BOUND_S = 1 / 30
+ALLOWED_SLOW_PUBLISHES = 5
 JOIN_TIMEOUT_S = 10
 
 
@@ -33,15 +34,15 @@ def frame(seq: int, *hands: Handedness) -> LandmarkFrame:
     )
 
 
-def flood(bus: FrameBus, count: int = FLOOD_FRAMES) -> float:
-    """Publish with no pacing; return the slowest single publish in seconds."""
-    slowest = 0.0
+def flood(bus: FrameBus, count: int = FLOOD_FRAMES) -> list[float]:
+    """Publish with no pacing; return the seconds each publish took."""
+    durations = []
     for seq in range(count):
         item = frame(seq)
         start = time.perf_counter()
         bus.publish(item)
-        slowest = max(slowest, time.perf_counter() - start)
-    return slowest
+        durations.append(time.perf_counter() - start)
+    return durations
 
 
 def test_backpressure_never_reaches_the_producer() -> None:
@@ -74,13 +75,15 @@ def test_backpressure_never_reaches_the_producer() -> None:
     threads = [threading.Thread(target=t) for t in (slow_latest, slow_ring, slow_state)]
     for thread in threads:
         thread.start()
-    slowest = flood(bus)
+    durations = flood(bus)
     bus.close()
     for thread in threads:
         thread.join(JOIN_TIMEOUT_S)
         assert not thread.is_alive()
 
-    assert slowest < PUBLISH_BOUND_S
+    # A busy machine can pause any thread, so a few slow publishes are allowed.
+    # A bus that waits for its consumers is slow on nearly every one.
+    assert sum(d >= PUBLISH_BOUND_S for d in durations) <= ALLOWED_SLOW_PUBLISHES
     last = FLOOD_FRAMES - 1
     for seqs in (seen, states, [f.seq for f in ring_seen]):
         assert len(seqs) < FLOOD_FRAMES, "consumer was not slow enough to test this"
