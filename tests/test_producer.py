@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from mediapipe.tasks.python import BaseOptions, vision
 
 from articulate.frame import LANDMARK_COUNT, LandmarkFrame
 from articulate.producer import (
@@ -14,6 +15,7 @@ from articulate.producer import (
     Producer,
     camera_index,
     open_camera,
+    open_landmarker,
 )
 
 WIDTH, HEIGHT = 64, 48
@@ -137,7 +139,9 @@ def test_camera_list_changing_during_open_is_an_error(monkeypatch) -> None:
     capture = SimpleNamespace(isOpened=lambda: True, released=False)
     capture.release = lambda: setattr(capture, "released", True)
     listings = iter([[MAC], [MAC, PHONE]])
-    monkeypatch.setattr("articulate.producer._connected_cameras", lambda: next(listings))
+    monkeypatch.setattr(
+        "articulate.producer._connected_cameras", lambda: next(listings)
+    )
     monkeypatch.setattr("articulate.producer.cv2.VideoCapture", lambda *_: capture)
     with pytest.raises(CameraError, match="changed"), open_camera():
         pass
@@ -163,3 +167,64 @@ def test_image_is_offered_before_its_frame_with_the_same_seq() -> None:
         on_image=lambda seq, image: events.append(("image", seq)),
     ).run(2)
     assert events == [("image", 0), ("frame", 0), ("image", 1), ("frame", 1)]
+
+
+class FakeDetector:
+    def __init__(self) -> None:
+        self.calls: list[int] = []
+        self.closed = False
+
+    def detect_for_video(self, image, timestamp_ms: int) -> None:
+        self.calls.append(timestamp_ms)
+
+    def close(self) -> None:
+        self.closed = True
+
+    def __enter__(self) -> FakeDetector:
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.close()
+
+
+@pytest.fixture
+def created(monkeypatch) -> SimpleNamespace:
+    """Records the delegate of each landmarker; `fail` lists those that raise."""
+    log = SimpleNamespace(delegates=[], fail=set(), detector=FakeDetector())
+
+    def create(options):
+        delegate = options.base_options.delegate
+        log.delegates.append(delegate)
+        if delegate in log.fail:
+            raise RuntimeError("no GPU here")
+        return log.detector
+
+    monkeypatch.setattr(vision.HandLandmarker, "create_from_options", create)
+    return log
+
+
+def test_landmarker_uses_the_gpu_and_is_warmed_up(created, tmp_path) -> None:
+    model = tmp_path / "model"
+    model.touch()
+    with open_landmarker(model) as landmarker:
+        assert landmarker.calls == [0]
+    assert created.delegates == [BaseOptions.Delegate.GPU]
+    assert created.detector.closed
+
+
+def test_landmarker_falls_back_to_the_cpu(created, tmp_path, caplog) -> None:
+    model = tmp_path / "model"
+    model.touch()
+    created.fail = {BaseOptions.Delegate.GPU}
+    with open_landmarker(model):
+        pass
+    assert created.delegates == [BaseOptions.Delegate.GPU, BaseOptions.Delegate.CPU]
+    assert "no GPU here" in caplog.text
+
+
+def test_missing_model_is_named(tmp_path) -> None:
+    with (
+        pytest.raises(FileNotFoundError, match="nowhere"),
+        open_landmarker(tmp_path / "nowhere"),
+    ):
+        pass

@@ -4,7 +4,7 @@ Date: 2026-12-27
 
 ## Status
 
-Accepted
+Accepted. ADR 0007 replaces the CPU delegate with the GPU.
 
 ## Context
 

@@ -11,6 +11,7 @@ Hand frames to a bounded queue rather than doing work in it.
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import threading
 import time
@@ -28,6 +29,9 @@ BUILT_IN_CAMERA = "FaceTime HD Camera"
 MAX_HANDS = 2
 MAX_CONSECUTIVE_READ_FAILURES = 30
 NS_PER_MS = 1_000_000
+WARM_UP_SIZE = (1280, 720)
+
+log = logging.getLogger(__name__)
 
 
 class CameraError(RuntimeError):
@@ -87,17 +91,46 @@ def open_camera(name: str = BUILT_IN_CAMERA) -> Iterator[cv2.VideoCapture]:
 
 @contextmanager
 def open_landmarker(model_path: Path) -> Iterator[Landmarker]:
-    from mediapipe.tasks.python import BaseOptions, vision
+    """A hand landmarker on the GPU, or on the CPU if the GPU is unavailable."""
+    from mediapipe.tasks.python import BaseOptions
 
     if not model_path.is_file():
         raise FileNotFoundError(f"hand landmarker model not found: {model_path}")
+    try:
+        opened = _create_landmarker(model_path, BaseOptions.Delegate.GPU)
+    except RuntimeError as error:
+        log.warning("GPU detection is unavailable, using the CPU: %s", error)
+        opened = _create_landmarker(model_path, BaseOptions.Delegate.CPU)
+    with opened as landmarker:
+        yield landmarker
+
+
+def _create_landmarker(model_path: Path, delegate: Any) -> Any:
+    """Create a landmarker and run it once, so the first real frame is not slow."""
+    from mediapipe.tasks.python import BaseOptions, vision
+
     options = vision.HandLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=str(model_path)),
+        base_options=BaseOptions(model_asset_path=str(model_path), delegate=delegate),
         running_mode=vision.RunningMode.VIDEO,
         num_hands=MAX_HANDS,
     )
-    with vision.HandLandmarker.create_from_options(options) as landmarker:
-        yield landmarker
+    landmarker = vision.HandLandmarker.create_from_options(options)
+    width, height = WARM_UP_SIZE
+    try:
+        landmarker.detect_for_video(
+            _model_image(np.zeros((height, width, 3), dtype=np.uint8)), 0
+        )
+    except RuntimeError:
+        landmarker.close()
+        raise
+    return landmarker
+
+
+def _model_image(bgr: np.ndarray) -> Any:
+    import mediapipe as mp
+
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    return mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
 
 
 def _points(landmarks: list[Any]) -> np.ndarray:
@@ -182,12 +215,8 @@ class Producer:
         )
 
     def _detect(self, bgr: np.ndarray, capture_ts_ns: int) -> LandmarkFrame:
-        import mediapipe as mp
-
-        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
         result = self._landmarker.detect_for_video(
-            image, self._model_timestamp_ms(capture_ts_ns)
+            _model_image(bgr), self._model_timestamp_ms(capture_ts_ns)
         )
         height, width = bgr.shape[:2]
         frame = LandmarkFrame(
