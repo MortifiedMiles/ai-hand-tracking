@@ -2,7 +2,7 @@
 
     python -m articulate.preview
 
-Press Esc or q, or close the window, to quit. Capture and detection run on a
+Press Esc or q in the window to quit. Capture and detection run on a
 worker thread because macOS allows windows only on the main thread.
 """
 
@@ -25,9 +25,10 @@ from articulate.producer import (
     open_landmarker,
 )
 from articulate.renderer import ImageBuffer, render
+from articulate.smoothing import LandmarkSmoother
 
 DEFAULT_MODEL = Path("hand_landmarker.task")
-TITLE = "articulate"
+TITLE = "articulate - press Esc or q to quit"
 QUIT_KEYS = {27, ord("q")}  # 27 is Esc
 KEY_POLL_MS = 1
 # How often the window stays responsive while no frames arrive.
@@ -40,7 +41,11 @@ class Window(Protocol):
 
 
 class PreviewWindow:
-    """A resizable OpenCV window. Use it from the main thread only."""
+    """A resizable OpenCV window. Use it from the main thread only.
+
+    OpenCV's macOS windows have no close button, and a minimized one reports
+    itself as not visible, so a key press is the only way to quit.
+    """
 
     def __init__(self) -> None:
         cv2.namedWindow(TITLE, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
@@ -54,18 +59,14 @@ class PreviewWindow:
 
     def is_open(self) -> bool:
         """Process pending window events, then report whether to keep going."""
-        if cv2.waitKey(KEY_POLL_MS) & 0xFF in QUIT_KEYS:
-            return False
-        try:
-            return cv2.getWindowProperty(TITLE, cv2.WND_PROP_VISIBLE) >= 1
-        except cv2.error:  # raised on macOS once the window is gone
-            return False
+        return cv2.waitKey(KEY_POLL_MS) & 0xFF not in QUIT_KEYS
 
 
 def run(camera: Camera, landmarker: Landmarker, window: Window) -> None:
-    """Show frames until the window closes. Capture errors are re-raised."""
+    """Show frames until the user quits. Capture errors are re-raised."""
     bus = FrameBus()
     images = ImageBuffer()
+    smooth = LandmarkSmoother()
     frames = bus.subscribe(LatestFrame())
     producer = Producer(camera, landmarker, bus.publish, on_image=images.put)
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -81,7 +82,7 @@ def run(camera: Camera, landmarker: Landmarker, window: Window) -> None:
                     break
                 image = images.get(frame.seq)
                 if image is not None:
-                    window.show(render(frame, image, mirror=True))
+                    window.show(render(smooth(frame), image, mirror=True))
         finally:
             producer.stop()
     capture.result()
