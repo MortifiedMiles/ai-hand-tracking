@@ -1,48 +1,47 @@
 # articulate
 
-Real-time hand landmark tracking from the macOS camera, built around a typed
-frame contract that decouples capture from consumers.
+[![tests](https://github.com/MortifiedMiles/ai-hand-tracking/actions/workflows/tests.yml/badge.svg)](https://github.com/MortifiedMiles/ai-hand-tracking/actions/workflows/tests.yml)
 
-The visible output is a mirrored preview with dots at each of the 21 hand
-landmarks and lines along the bones. The actual work is the seam underneath it:
-renderers, sign-language recognition and gesture control are *consumers* of one
-landmark stream, not forks of one pipeline.
+Real-time hand tracking from a Mac's webcam. It finds 21 landmarks on each of two
+hands, draws them on a live mirrored preview, and feeds the same stream to any
+number of other consumers without letting a slow one hold up the camera.
 
-## Status
+![The preview tracking two drawn hands](docs/preview.png)
 
-Honest accounting of what runs today.
+## Results
 
-| Stage | State |
+| Measure | Result |
 | --- | --- |
-| 0 — Spike | **Done.** Settled by the stage 2 webcam run; see ADRs 0002 and 0003. |
-| 1 — Contract | **Done.** `LandmarkFrame`, `HandObservation`, coordinate transforms. 27 tests passing. |
-| 2 — Producer | **Done.** Webcam to `LandmarkFrame`; 200-frame check passes with zero, one and two hands. |
-| 3 — Consumer bus | **Done.** One bounded queue per consumer, each with its own drop policy; see ADR 0004. |
-| 4 — Renderer | **Done.** Live mirrored window with smoothing, checked with real hands. |
-| 5 — Harden | **Done.** GPU detection, clearer visuals, style checks, architecture notes. The GPU and visual changes were checked on drawn hands, not yet on a webcam. |
+| Frame rate | 29.6 frames per second |
+| Camera to screen | 83 ms median, 88 ms p95 |
+| Frames skipped by the preview | 8 of 982 |
+| Shake where fingers overlap | About 60% lower than with a One Euro filter alone |
 
-See [docs/plan.md](docs/plan.md) for each stage's goal and acceptance check.
+The first three come from one 33 second webcam run at 1280x720 on an Apple M1
+with macOS 27.3.1, with up to two hands in view. Camera to screen is measured
+from the image reaching the program to handing the picture to the window. It
+includes a deliberate two-frame delay that steadies the drawing. The shake figure
+compares the two filters on one recorded session;
+[ADR 0006](docs/adr/0006-preview-smoothing.md) has the method.
 
 ## Quickstart
 
+Requires a Mac with Apple silicon and Python 3.11 to 3.13.
+
 ```bash
+git clone https://github.com/MortifiedMiles/ai-hand-tracking.git
+cd ai-hand-tracking
 python3 -m venv .venv && source .venv/bin/activate
 pip install --only-binary=:all: -r requirements.txt
-pytest -q
 ```
 
-The tests need no camera, model file or window. They run in a few seconds and
-catch coordinate mistakes that are hard to see on screen.
-
-For the live preview, download the hand landmarker model once. Run the preview
-from an app that macOS allows to use the camera, such as Terminal.
+Download the hand landmarker model once, then start the preview from an app that
+macOS allows to use the camera, such as Terminal.
 
 ```bash
 curl -fLO https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 python -m articulate.preview
 ```
-
-![The preview tracking two drawn hands](docs/preview.png)
 
 | Key | Action |
 | --- | --- |
@@ -50,7 +49,19 @@ python -m articulate.preview
 | `s` | Turn smoothing on or off |
 | `Esc` or `q` | Quit |
 
-Style checks: `ruff check . && ruff format --check .`
+The preview uses the Mac's own camera, never a nearby iPhone. To use another
+camera, pass its name: `--camera "Studio Display Camera"`.
+
+## Tests
+
+```bash
+pytest -q
+ruff check . && ruff format --check .
+```
+
+The tests need no camera, model file or window. They cover the frame contract,
+landmark positions pixel by pixel, backpressure from stalled consumers, the
+smoothing, and the preview's wiring.
 
 ## Design
 
@@ -118,7 +129,7 @@ tests/test_renderer.py    Landmarks at known positions, checked pixel by pixel
 tests/test_smoothing.py   Jitter, trailing, overlap and hand matching
 tests/test_preview.py     Preview wiring with a fake camera and window
 docs/architecture.md      Diagram, modules, threads, adding a consumer
-docs/plan.md              Six stages with acceptance checks
+docs/plan.md              The original build plan, with acceptance checks
 docs/adr/                 Architecture decision records
 ```
 

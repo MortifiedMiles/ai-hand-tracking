@@ -10,8 +10,8 @@
 #
 # MediaPipe version is pinned deliberately: 1.5.0 ships an arm64 macOS wheel
 # but is classified alpha, and at least one project reported 1.0.1's Tasks
-# graph aborting during initialization on Apple Silicon. Stage 0 settles which
-# version works here; record the outcome in docs/adr/0002.
+# graph aborting during initialization on Apple Silicon. 1.5.0 was
+# checked on macOS 27 with an M1; see docs/adr/0002.
 mediapipe==1.5.0
 # Ceiling at <5 deliberately: 5.x is a major bump untested against this
 # MediaPipe pin. Floor at 4.10 is the first with cp313 wheels. Note the
