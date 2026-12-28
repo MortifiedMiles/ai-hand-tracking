@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from articulate.frame import LANDMARK_COUNT, Handedness, HandObservation, LandmarkFrame
 from articulate.smoothing import DELAY_FRAMES, LandmarkSmoother
@@ -55,10 +56,13 @@ def test_jitter_on_a_still_hand_is_cut_to_a_fifth() -> None:
     assert np.abs(np.diff(out[20:])).mean() < np.abs(np.diff(noise[20:])).mean() / 5
 
 
-def test_fast_motion_trails_by_less_than_one_percent_of_the_width() -> None:
-    path = [0.1 + 1.5 * i / 30 for i in range(16)]  # 1.5 image widths per second
+@pytest.mark.parametrize("widths_per_second", [0.3, 0.6, 1.5])
+def test_moving_dots_trail_by_less_than_a_two_hundredth_of_the_width(
+    widths_per_second: float,
+) -> None:
+    path = [0.1 + widths_per_second * i / 30 for i in range(16)]
     out = [wrist_x(f) for f in smooth(*[(hand(x),) for x in path])]
-    assert abs(path[12] - out[12]) < 0.01
+    assert abs(path[12] - out[12]) < 0.005
 
 
 def test_a_one_frame_jump_is_removed() -> None:
