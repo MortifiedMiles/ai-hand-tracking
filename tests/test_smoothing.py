@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from articulate.frame import LANDMARK_COUNT, HandObservation, Handedness, LandmarkFrame
+from articulate.frame import LANDMARK_COUNT, Handedness, HandObservation, LandmarkFrame
 from articulate.smoothing import DELAY_FRAMES, LandmarkSmoother
 
 SIZE = (1280, 720)

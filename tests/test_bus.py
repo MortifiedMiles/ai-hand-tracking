@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import threading
 import time
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from articulate.bus import BusClosed, FrameBus, LatestFrame, LatestState, RingBuffer
-from articulate.frame import LANDMARK_COUNT, HandObservation, Handedness, LandmarkFrame
+from articulate.frame import LANDMARK_COUNT, Handedness, HandObservation, LandmarkFrame
 
 FLOOD_FRAMES = 5000
 SLOW_CONSUMER_S = 0.005
@@ -48,9 +49,7 @@ def test_backpressure_never_reaches_the_producer() -> None:
     latest = bus.subscribe(LatestFrame())
     ring = bus.subscribe(RingBuffer(capacity=50))
     state = bus.subscribe(LatestState())
-    stalled = [
-        bus.subscribe(q) for q in (LatestFrame(), RingBuffer(50), LatestState())
-    ]
+    stalled = [bus.subscribe(q) for q in (LatestFrame(), RingBuffer(50), LatestState())]
     seen: list[int] = []
     ring_seen: list[LandmarkFrame] = []
     states: list[int] = []
@@ -89,7 +88,7 @@ def test_backpressure_never_reaches_the_producer() -> None:
         assert seqs[-1] == last
     # Every frame is either delivered or accounted for.
     assert len(states) + sum(skipped) == FLOOD_FRAMES
-    gaps = sum(b.gap_since(a) for a, b in zip(ring_seen, ring_seen[1:]))
+    gaps = sum(b.gap_since(a) for a, b in itertools.pairwise(ring_seen))
     assert ring_seen[0].seq + len(ring_seen) + gaps == FLOOD_FRAMES
     # Consumers that never read hold only their bound, and the newest frame.
     assert stalled[0].get(timeout=0).seq == last

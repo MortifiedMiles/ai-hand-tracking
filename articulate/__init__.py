@@ -1,6 +1,6 @@
 """Real-time hand landmark tracking with a stable frame contract."""
 
-from articulate.frame import LANDMARK_COUNT, HandObservation, Handedness, LandmarkFrame
+from articulate.frame import LANDMARK_COUNT, Handedness, HandObservation, LandmarkFrame
 from articulate.transform import hand_to_pixel, to_pixel
 
 __all__ = [

@@ -51,7 +51,9 @@ class FrameQueue(ABC, Generic[T]):
         queue is closed and everything stored in it has been taken.
         """
         with self._changed:
-            if not self._changed.wait_for(lambda: self._ready() or self._closed, timeout):
+            if not self._changed.wait_for(
+                lambda: self._ready() or self._closed, timeout
+            ):
                 raise TimeoutError(f"no frame within {timeout} s")
             if not self._ready():
                 raise BusClosed

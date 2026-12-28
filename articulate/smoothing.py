@@ -164,9 +164,7 @@ def _median_with_neighbours(previous: _Sample, sample: _Sample) -> np.ndarray:
     """Removes a jump that lasts a single frame."""
     if sample.next is None:
         return sample.measured
-    return np.median(
-        [previous.measured, sample.measured, sample.next.measured], axis=0
-    )
+    return np.median([previous.measured, sample.measured, sample.next.measured], axis=0)
 
 
 def _overlap_trust(points: np.ndarray) -> np.ndarray:

@@ -54,6 +54,4 @@ def hand_to_pixel(
     flip occurs.
     """
     hand = frame.hands[hand_index]
-    return to_pixel(
-        hand.image, surface_size, flip_x=frame.mirrored != surface_mirrored
-    )
+    return to_pixel(hand.image, surface_size, flip_x=frame.mirrored != surface_mirrored)
