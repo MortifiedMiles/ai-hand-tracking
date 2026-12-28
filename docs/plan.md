@@ -7,8 +7,8 @@ design, so they surface in hour one instead of week two.
 Every stage has an acceptance check you can run. A stage is not done because the
 code exists — it is done when its check passes and you have seen the output.
 
-Commit after each stage. A bad trajectory then becomes `git checkout .` rather
-than an argument.
+This is the plan the project was built from. All six stages are complete; the
+decisions made along the way are in [adr/](adr/).
 
 ---
 
@@ -27,37 +27,21 @@ handedness, and which half of the frame that hand occupies. Run it, wave one
 hand, read the output.
 
 **Constraints.** One file. No classes, no modules, no config, no error handling
-beyond what's needed to see a failure. This file is gitignored and gets deleted.
-
-**Prompt.**
-
-> Run `spike_stage0.py`. Report the actual output including latency numbers and
-> the handedness-versus-screen-side mapping. If MediaPipe's Tasks API has moved
-> since this was written, fix the call sites against the installed version and
-> tell me what changed. If you cannot run it, say so rather than describing what
-> it would print.
-
-**Then.** Write `docs/adr/0002-mediapipe-version.md` recording the version that
-works and the one that didn't. Write `docs/adr/0003-mirror-convention.md`
-recording the handedness mapping you observed. Delete the spike.
+beyond what's needed to see a failure. The file is not kept in the repository.
 
 ---
 
-## Stage 1 — Contract — **done**
+## Stage 1 — Contract
 
 **Goal.** `LandmarkFrame` and `HandObservation`, plus the normalized-to-pixel
 transform, with no camera and no MediaPipe involved.
 
-**Acceptance check.** `PYTHONPATH=. pytest tests/ -q` — 27 passing.
+**Acceptance check.** `pytest -q` — all passing.
 
 **Why first.** The contract is what three future subprojects depend on, and this
 is the only moment when changing it is free. The coordinate tests here catch
 every transform bug the project will ever have, and they run in milliseconds
 without hardware.
-
-**Then.** Run the `code-reviewer` subagent on `articulate/` in a fresh session,
-before anything consumes it. This is the highest-leverage review point in the
-project.
 
 ---
 
@@ -76,16 +60,6 @@ gestures, and does not touch pixels beyond what the model needs. `seq` increment
 once per emitted frame including empty ones. Timestamps come from
 `time.monotonic_ns()`.
 
-**Prompt.**
-
-> Implement the producer. Before the implementation, write the throwaway
-> consumer that will verify it, and tell me what healthy output looks like —
-> specific ranges for latency and gap counts. Then run it for 200 frames and
-> show me the real output. I want to see empty frames in that output.
-
-**Then.** `code-reviewer` on the producer. Thread handoffs are where the
-non-obvious bugs live and they do not show up in a preview window.
-
 ---
 
 ## Stage 3 — Consumer bus
@@ -102,13 +76,6 @@ producer's publish call never blocks longer than a set bound.
 
 **Constraints.** The producer must not block on a slow consumer. No unbounded
 queues. The bus is tested with a synthetic producer — no camera.
-
-**Prompt.**
-
-> Implement the bus. Write the backpressure test first: a producer emitting
-> faster than consumers drain, asserting the producer never blocks and each
-> consumer's policy holds. Then implement. Run it and show me the output,
-> including what happens when a consumer stalls entirely.
 
 ---
 
@@ -130,13 +97,6 @@ and invents a constant that can disagree with the model. Colour the five finger
 chains distinctly. The renderer reads only from its queue, never from the
 producer directly.
 
-**Prompt.**
-
-> Implement the renderer. Write the headless pixel-assertion test first, using
-> synthetic landmarks at positions I can verify by arithmetic. Then implement
-> the live preview. Show me the headless test output; I will check the live
-> window myself.
-
 ---
 
 ## Stage 5 — Harden and document
@@ -153,12 +113,6 @@ producer directly.
 - `docs/architecture.md` diagram matches the code that exists.
 - ADRs written for: MediaPipe version, mirror convention, drop policy, and the
   decision to keep the contract serializable.
-
-**Prompt.**
-
-> Go through the stage 5 checklist one item at a time. For each, show me the
-> command and its actual output. Do not mark an item done on the basis that the
-> code looks correct.
 
 ---
 

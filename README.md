@@ -133,9 +133,9 @@ docs/plan.md              The original build plan, with acceptance checks
 docs/adr/                 Architecture decision records
 ```
 
-## How Was This Built
+## How this was built
 
-I built this project with Claude Code as my coding assistant. I directed the work stage by stage, made the scope and design decisions, and tested each live version on my own Mac. Claude wrote much of the code and tests. Its commits are credited as co-authored, and the design decisions are recorded in docs/adr. This was my first major project with a coding assistant.
+I built this project with Claude Code as my coding assistant. I set the scope and direction, reviewed the design decisions, and tested each live version on my own Mac. Claude wrote much of the code and tests. Its commits are credited as co-authored, and the design decisions are recorded in docs/adr. This was my first major project with a coding assistant.
 
 ## License
 
