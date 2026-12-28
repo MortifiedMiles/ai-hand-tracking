@@ -16,7 +16,7 @@ image from the one the landmarks came from.
 ## Decision
 
 `Producer` takes an optional `on_image(seq, image)` callback, called just before
-the frame with the same `seq` is published. The preview keeps the last four
+the frame with the same `seq` is published. The preview keeps the last eight
 images in an `ImageBuffer` and draws each frame only on its own image.
 
 Rendering is a pure function from a frame and an image to a new image. The
@@ -27,7 +27,7 @@ capture and detection run on a worker thread.
 
 The frame contract and the bus are unchanged, and consumers that ignore images
 pay nothing for them. Dots cannot trail the hand they belong to, but the whole
-picture is delayed by capture-to-result latency.
+picture is delayed by capture-to-result latency plus the smoother's two frames.
 
-The buffer holds about 11 MB at 1280x720. Splitting the preview into its own
+The buffer holds about 22 MB at 1280x720. Splitting the preview into its own
 process would need a separate way to share images.

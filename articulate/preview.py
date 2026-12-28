@@ -75,14 +75,16 @@ def run(camera: Camera, landmarker: Landmarker, window: Window) -> None:
         try:
             while window.is_open():
                 try:
-                    frame = frames.get(timeout=FRAME_WAIT_S)
+                    frame = smooth(frames.get(timeout=FRAME_WAIT_S))
                 except TimeoutError:
                     continue
                 except BusClosed:
                     break
+                if frame is None:
+                    continue
                 image = images.get(frame.seq)
                 if image is not None:
-                    window.show(render(smooth(frame), image, mirror=True))
+                    window.show(render(frame, image, mirror=True))
         finally:
             producer.stop()
     capture.result()

@@ -80,7 +80,7 @@ class ImageBuffer:
     dots would trail a moving hand.
     """
 
-    def __init__(self, capacity: int = 4) -> None:
+    def __init__(self, capacity: int = 8) -> None:
         self._lock = threading.Lock()
         self._images: deque[tuple[int, np.ndarray]] = deque(maxlen=capacity)
 
